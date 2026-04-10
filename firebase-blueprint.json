@@ -1,0 +1,84 @@
+{
+  "entities": {
+    "users": {
+      "title": "User Profile",
+      "description": "Stores user subscription status, risk settings, and exchange API configurations.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "format": "email" },
+        "subscriptionStatus": { "type": "string", "enum": ["free", "premium"] },
+        "riskSettings": {
+          "type": "object",
+          "properties": {
+            "maxPositionSize": { "type": "number", "description": "% of portfolio" },
+            "maxDailyLoss": { "type": "number" },
+            "maxSimultaneousTrades": { "type": "integer" },
+            "preferredLeverage": { "type": "integer" }
+          }
+        },
+        "exchangeApi": {
+          "type": "object",
+          "properties": {
+            "apiKey": { "type": "string" },
+            "apiSecret": { "type": "string" },
+            "exchange": { "type": "string", "enum": ["binance", "bybit", "okx"] }
+          }
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "subscriptionStatus"]
+    },
+    "signals": {
+      "title": "Trade Signal",
+      "description": "Generated trading signals for crypto futures.",
+      "type": "object",
+      "properties": {
+        "asset": { "type": "string", "description": "e.g., BTC/USDT" },
+        "direction": { "type": "string", "enum": ["LONG", "SHORT"] },
+        "entryPrice": { "type": "number" },
+        "takeProfit": { "type": "array", "items": { "type": "number" } },
+        "stopLoss": { "type": "number" },
+        "leverage": { "type": "integer" },
+        "confidence": { "type": "number", "description": "1-100" },
+        "reasoning": { "type": "string" },
+        "type": { "type": "string", "enum": ["FREE", "PREMIUM"] },
+        "status": { "type": "string", "enum": ["active", "hit_tp", "hit_sl", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["asset", "direction", "entryPrice", "takeProfit", "stopLoss", "confidence", "type"]
+    },
+    "trades": {
+      "title": "Executed Trade",
+      "description": "Records of trades executed for users.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "User UID" },
+        "signalId": { "type": "string" },
+        "asset": { "type": "string" },
+        "direction": { "type": "string" },
+        "entryPrice": { "type": "number" },
+        "exitPrice": { "type": "number" },
+        "pnl": { "type": "number" },
+        "status": { "type": "string", "enum": ["open", "closed"] },
+        "executedAt": { "type": "string", "format": "date-time" },
+        "closedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "asset", "direction", "entryPrice", "status"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "users",
+      "description": "User profile and settings"
+    },
+    "/signals/{signalId}": {
+      "schema": "signals",
+      "description": "Global trade signals"
+    },
+    "/users/{userId}/trades/{tradeId}": {
+      "schema": "trades",
+      "description": "User-specific trade history"
+    }
+  }
+}

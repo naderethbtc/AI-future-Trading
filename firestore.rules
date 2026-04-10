@@ -1,0 +1,119 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId}
+    // Fields:
+    //   - uid: string (required)
+    //   - email: string (required)
+    //   - subscriptionStatus: string (free/premium)
+    //   - riskSettings: map (optional)
+    //   - exchangeApi: map (optional, sensitive)
+    //   - createdAt: timestamp
+    //
+    // Collection: signals
+    // Document ID: {signalId}
+    // Fields:
+    //   - asset: string
+    //   - direction: string (LONG/SHORT)
+    //   - entryPrice: number
+    //   - takeProfit: list
+    //   - stopLoss: number
+    //   - leverage: number
+    //   - confidence: number
+    //   - reasoning: string
+    //   - type: string (FREE/PREMIUM)
+    //   - status: string
+    //   - createdAt: timestamp
+    //
+    // Collection: users/{userId}/trades
+    // Document ID: {tradeId}
+    // Fields:
+    //   - uid: string
+    //   - signalId: string
+    //   - asset: string
+    //   - direction: string
+    //   - entryPrice: number
+    //   - status: string
+    //   - executedAt: timestamp
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    function isAdmin() {
+      return isAuthenticated() && 
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.subscriptionStatus == 'admin' ||
+         (request.auth.token.email == "nikosnader@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'subscriptionStatus']) &&
+             data.uid is string &&
+             data.email is string &&
+             data.subscriptionStatus in ['free', 'premium', 'admin'];
+    }
+
+    function isValidSignal(data) {
+      return data.keys().hasAll(['asset', 'direction', 'entryPrice', 'takeProfit', 'stopLoss', 'confidence', 'type']) &&
+             data.asset is string &&
+             data.direction in ['LONG', 'SHORT'] &&
+             data.entryPrice is number &&
+             data.takeProfit is list &&
+             data.stopLoss is number &&
+             data.confidence is number &&
+             data.type in ['FREE', 'PREMIUM'];
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      // Users can only read their own profile (contains PII and API keys)
+      allow read: if isOwner(userId) || isAdmin();
+      
+      // Users can create their own profile as 'free' initially, or admins can create any
+      allow create: if isAuthenticated() && isValidUser(request.resource.data) && 
+                    ((isOwner(userId) && request.resource.data.subscriptionStatus == 'free') || isAdmin());
+      
+      // Users can update their own profile but cannot change their subscriptionStatus (unless admin)
+      allow update: if isAuthenticated() && isValidUser(request.resource.data) &&
+                    ((isOwner(userId) && request.resource.data.subscriptionStatus == resource.data.subscriptionStatus) || isAdmin());
+      
+      match /trades/{tradeId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow write: if isOwner(userId) || isAdmin();
+      }
+    }
+
+    match /signals/{signalId} {
+      // Signals are readable by authenticated users
+      // Note: App logic should filter PREMIUM signals for free users
+      allow read: if isAuthenticated();
+      
+      // Only admins can create/update/delete signals
+      allow write: if isAdmin();
+    }
+
+    // Default deny
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}
